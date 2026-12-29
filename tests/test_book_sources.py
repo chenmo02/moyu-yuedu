@@ -61,6 +61,14 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(sources.rule(doc, '@xpath://a/text()'), '夜车')
         self.assertEqual(sources.rule(doc, '@css:a@href'), '/book')
 
+    def test_xpath_prefix_case_and_parenthesized_directory_rule(self):
+        doc = sources.document('<div class="book_last"><dd><a href="/latest">最新章</a></dd></div><div class="book_last"><dd><a href="/1">第一章</a></dd><dd><a href="/2">第二章</a></dd></div>')
+        chapters = sources.rule(doc, "@XPath:(//div[@class='book_last'])[2]//dd/a", many=True)
+        self.assertEqual([sources.rule(ch, 'text') for ch in chapters], ['第一章', '第二章'])
+        self.assertEqual([sources.rule(ch, 'href') for ch in chapters], ['/1', '/2'])
+        self.assertEqual(sources.rule(doc, '@CSS:a@href'), '/latest\n/1\n/2')
+        self.assertEqual(sources.rule({'name': '小说'}, '@JSON:$.name'), '小说')
+
     def test_css_fallback_indexes_and_literal_html(self):
         doc = sources.document('<div class="items"><a href="/1">甲</a><a href="/2">乙</a></div>')
         self.assertEqual(sources.rule(doc, '#missing@text||class.items@tag.a.1@text'), '乙')

@@ -146,6 +146,7 @@ def document(text):
 
 
 def select(context, selector):
+    selector = re.sub(r'^@(css|xpath|json):', lambda m: '@' + m[1].lower() + ':', selector.strip(), flags=re.I)
     selector = selector.removeprefix('@css:').strip()
     if not selector:
         return [context]

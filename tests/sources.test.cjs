@@ -31,11 +31,138 @@ function searchContext(count, request) {
     AbortController, setTimeout, clearTimeout
   });
   if (request) context.sourceRequest = request;
+  context.prepareOnlineBook = async book => ({ source: book.source, chapters: [{ title: '第一章', url: '/1', paras: ['正文'] }] });
   return { context, nodes, statuses };
 }
 
 const nextTurn = () => new Promise(done => setImmediate(done));
 const searchResult = name => ({ books: [{ name, bookUrl: 'https://novels.example/' + name }] });
+
+test('chapter titles sort by numeric order with unnumbered titles at the end', () => {
+  const context = load(['sortOnlineChapters'], {});
+  const chapters = [
+    { title: '第10章', url: '/10' }, { title: '序章', url: '/preface' },
+    { title: '第2章', url: '/2' }, { title: '第1章', url: '/1' }
+  ];
+  assert.deepEqual(context.sortOnlineChapters(chapters).map(chapter => chapter.url), ['/1', '/2', '/10', '/preface']);
+  assert.deepEqual(context.sortOnlineChapters([
+    { title: '正文' }, { title: '第 312 章 婚礼' }, { title: '第 311 章 日常' }, { title: '第1章 穿书' }, { title: '后记' }
+  ]).map(chapter => chapter.title), ['第1章 穿书', '第 311 章 日常', '第 312 章 婚礼', '正文', '后记']);
+  assert.deepEqual(context.sortOnlineChapters([
+    { title: '第两千零一章' }, { title: '第九十九章' }, { title: '第100章' }
+  ]).map(chapter => chapter.title), ['第九十九章', '第100章', '第两千零一章']);
+  assert.deepEqual(context.sortOnlineChapters([
+    { title: '第〇〇三章' }, { title: '第〇〇一章' }, { title: '第〇〇二章' }
+  ]).map(chapter => chapter.title), ['第〇〇一章', '第〇〇二章', '第〇〇三章']);
+  assert.deepEqual(context.sortOnlineChapters([
+    { title: '第3卷第2章' }, { title: '第3卷第1章' }
+  ]).map(chapter => chapter.title), ['第3卷第1章', '第3卷第2章']);
+});
+
+test('online book validation fetches the first entry in source order', async () => {
+  const calls = [];
+  const context = load(['sortOnlineChapters', 'prepareOnlineBook'], {
+    sourceRequest: async (action, body) => {
+      calls.push({ action, url: body.url });
+      return action === 'toc'
+        ? { chapters: [{ title: '正文', url: '/intro' }, { title: '第3章', url: '/3' }, { title: '第1章', url: '/1' }, { title: '第2章', url: '/2' }] }
+        : { paras: ['第一章正文'] };
+    }
+  });
+  const result = await context.prepareOnlineBook({ source: {}, bookUrl: '/book' });
+  assert.deepEqual(calls, [{ action: 'toc', url: undefined }, { action: 'chapter', url: '/intro' }]);
+  assert.deepEqual(result.chapters.map(chapter => chapter.title), ['正文', '第3章', '第1章', '第2章']);
+  assert.deepEqual(result.chapters[0].paras, ['第一章正文']);
+});
+
+test('search only displays results after directory and first chapter checks succeed', async () => {
+  const { context, statuses } = searchContext(1, async () => ({ books: [
+    { name: '可阅读', bookUrl: '/good' }, { name: '目录失效', bookUrl: '/bad-toc' }, { name: '正文失效', bookUrl: '/bad-content' }
+  ] }));
+  const prepared = { source: {}, chapters: [{ title: '第一章', url: '/chapter', paras: ['正文'] }] };
+  context.prepareOnlineBook = async book => {
+    if (book.bookUrl !== '/good') throw new Error('无法解析目录或正文');
+    return prepared;
+  };
+  await context.searchSources(false);
+  assert.equal(context.SOURCE_RESULTS.length, 1);
+  assert.equal(context.SOURCE_RESULTS[0].name, '可阅读');
+  assert.equal(context.SOURCE_RESULTS[0].preview, prepared);
+  assert.ok(statuses.some(status => /已过滤 2/.test(status[1])));
+});
+
+test('unverified results stay hidden and stopping validation cannot append a late result', async () => {
+  const { context, nodes, statuses } = searchContext(1, async () => searchResult('候选小说'));
+  let resolve, signal;
+  context.prepareOnlineBook = (book, cancelSignal) => { signal = cancelSignal; return new Promise(done => { resolve = done; }); };
+  const search = context.searchSources(false);
+  await nextTurn();
+  assert.equal(context.SOURCE_RESULTS.length, 0);
+  assert.equal(nodes.sourceResults.innerHTML, '');
+  context.stopSourceSearch();
+  assert.equal(signal.aborted, true);
+  const stopped = statuses.at(-1);
+  resolve({ source: {}, chapters: [{ paras: ['迟到的正文'] }] });
+  await search;
+  assert.equal(context.SOURCE_RESULTS.length, 0);
+  assert.equal(statuses.at(-1), stopped);
+});
+
+test('adding a verified search result reuses its directory and first chapter without remote requests', async () => {
+  let opened;
+  const online = { source: { id: 'source' }, chapters: [{ title: '第一章', url: '/1', paras: ['已验证正文'] }] };
+  const context = load(['sortOnlineChapters', 'addOnlineBook', 'prepareOnlineBook', 'metaOf'], {
+    DB: {}, S: { books: [] }, ST_TEXT: 'texts', ST_BOOKS: 'books', newId: () => 'book',
+    sourceRequest: () => { throw new Error('Verified content must not be fetched again'); },
+    dbPut: async () => true,
+    openBookRecord: (meta, value) => { opened = value; return true; }
+  });
+  assert.equal(await context.addOnlineBook({ name: '小说', bookUrl: '/book', source: online.source, preview: online }), true);
+  assert.equal(opened, online);
+});
+
+test('a page containing only unreadable books can continue to the next page', async () => {
+  const { context, nodes, statuses } = searchContext(1, async (action, body) => searchResult('第' + body.page + '页小说'));
+  context.prepareOnlineBook = async book => {
+    if (book.name === '第1页小说') throw new Error('正文失效');
+    return { source: book.source, chapters: [{ paras: ['正文'] }] };
+  };
+  await context.searchSources(false);
+  assert.equal(context.SOURCE_RESULTS.length, 0);
+  assert.equal(nodes.sourceMore.hidden, false);
+  assert.match(statuses.at(-1)[1], /均未通过目录或首章检查/);
+  await context.searchSources(true);
+  assert.equal(context.SOURCE_RESULTS[0].name, '第2页小说');
+});
+
+test('stopping after directory validation never starts a first-chapter request', async () => {
+  const controller = new AbortController(), actions = [];
+  const context = load(['prepareOnlineBook'], {
+    sourceRequest: async (action, body, signal) => {
+      assert.equal(signal, controller.signal);
+      actions.push(action);
+      controller.abort();
+      return { chapters: [{ url: '/chapter' }] };
+    }
+  });
+  await assert.rejects(context.prepareOnlineBook({ source: {}, bookUrl: '/book' }, controller.signal), /已停止搜索/);
+  assert.deepEqual(actions, ['toc']);
+});
+
+test('the search result download button invokes a download without adding the book', async () => {
+  const book = { name: '搜索结果', preview: { chapters: [] } };
+  let click, downloaded;
+  const context = vm.createContext({
+    SOURCE_RESULTS: [book],
+    $: () => ({ addEventListener: (event, handler) => { click = handler; } }),
+    downloadOnlineBook: (id, candidate) => { downloaded = { id, candidate }; },
+    addOnlineBook: () => { throw new Error('Direct downloads must not add the book'); }
+  });
+  vm.runInContext(source.match(/  \$\('#sourceResults'\)\.addEventListener\('click', async function\(e\)\{[\s\S]*?\n  \}\);/)[0], context);
+  await click({ target: { closest: selector => selector === '[data-online-download]' ? { dataset: { onlineDownload: '0' } } : null } });
+  assert.equal(downloaded.id, null);
+  assert.equal(downloaded.candidate, book);
+});
 
 function cleanupContext(options = {}) {
   const entries = [
@@ -210,7 +337,7 @@ test('online import saves directory and first chapter before opening the reader'
   const writes = [];
   const requests = [];
   const book = { name: '夜车', bookUrl: 'https://source.example/book', source: { id: 'source', bookSourceName: '测试书源' } };
-  const context = load(['addOnlineBook', 'metaOf'], {
+  const context = load(['sortOnlineChapters', 'addOnlineBook', 'prepareOnlineBook', 'metaOf'], {
     DB: {}, S: { books: [] }, ST_TEXT: 'texts', ST_BOOKS: 'books',
     newId: () => 'new-book',
     sourceRequest: async (action, body) => {
@@ -236,7 +363,7 @@ test('online import saves directory and first chapter before opening the reader'
 
 test('failed first chapter never creates an empty shelf entry', async () => {
   let writes = 0;
-  const context = load(['addOnlineBook'], {
+  const context = load(['sortOnlineChapters', 'addOnlineBook', 'prepareOnlineBook'], {
     DB: {}, S: { books: [] },
     sourceRequest: async action => {
       if (action === 'toc') return { chapters: [{ url: 'https://source.example/1' }] };
@@ -267,7 +394,7 @@ function addResultContext(addOnlineBook) {
   const handler = source.match(/  \$\('#sourceResults'\)\.addEventListener\('click', async function\(e\)\{[\s\S]*?\n  \}\);/);
   assert.ok(handler);
   vm.runInContext(handler[0], context);
-  return { alerts, statuses, button, click: () => click({ target: { closest: () => button } }), renders: () => renders, closes: () => closes };
+  return { alerts, statuses, button, click: () => click({ target: { closest: selector => selector === '[data-online-book]' ? button : null } }), renders: () => renders, closes: () => closes };
 }
 
 test('failed add opens an error popup with the book, source, and original error', async () => {
@@ -319,6 +446,27 @@ test('reopening an online book uses cached content and preserves chapter progres
   assert.equal(await context.openBook('book'), true);
 });
 
+test('reopening a manually sorted online book loads the saved chapter in reading order', async () => {
+  const meta = { id: 'book', online: true, idx: 1, chapterOrder: 'number' };
+  const online = { source: {}, chapters: [{ title: '第2章', url: '/2' }, { title: '第1章', url: '/1' }] };
+  const context = load(['openBook', 'sortOnlineChapters'], {
+    ST_BOOKS: 'books', ST_TEXT: 'texts',
+    dbGet: async store => store === 'books' ? meta : { online },
+    clamp: value => value,
+    sourceRequest: async (action, body) => {
+      assert.equal(body.url, '/2');
+      return { paras: ['缓存正文'] };
+    },
+    cacheOnlineChapter: async () => true,
+    openBookRecord: (record, body, chapters) => {
+      assert.equal(body.chapters[0].url, '/2');
+      assert.equal(chapters[record.idx].paras[0], '缓存正文');
+      return true;
+    }
+  });
+  assert.equal(await context.openBook('book'), true);
+});
+
 test('pending online chapter blocks unbounded loading while TXT navigation is unchanged', () => {
   let rendered = 0;
   const context = load(['appendNext'], {
@@ -334,6 +482,257 @@ test('pending online chapter blocks unbounded loading while TXT navigation is un
   assert.equal(rendered, 2);
 });
 
+test('opening an uncached chapter merges its cache without overwriting other downloads', async () => {
+  const meta = { id: 'book', online: true, idx: 0 };
+  const online = { source: {}, chapters: [{ url: '/1', paras: null }] };
+  let merged = false;
+  const context = load(['openBook'], {
+    ST_BOOKS: 'books', ST_TEXT: 'texts',
+    dbGet: async store => store === 'books' ? meta : { online },
+    clamp: value => value, sourceRequest: async () => ({ paras: ['第一章正文'] }),
+    cacheOnlineChapter: async (id, chapter) => {
+      assert.equal(id, 'book');
+      assert.equal(chapter.paras[0], '第一章正文');
+      merged = true;
+    },
+    dbPut: () => { throw new Error('Cannot overwrite the full cache with an older snapshot'); },
+    openBookRecord: () => { assert.equal(merged, true); return true; }
+  });
+  assert.equal(await context.openBook('book'), true);
+});
+
+function pendingChapterContext(insideLoading = false) {
+  let resolve, reject, height = 40;
+  const pending = new Promise((done, fail) => { resolve = done; reject = fail; });
+  const meta = { id: 'book', text: { source: {} } }, ch = { url: 'https://novels.example/1' };
+  const area = { scrollTop: 2000, getBoundingClientRect: () => ({ top: 0, bottom: 600 }) };
+  const footer = { getBoundingClientRect: () => ({ top: height - 20 - (area.scrollTop - 2000), bottom: height - (area.scrollTop - 2000) }) };
+  const loading = { getBoundingClientRect: () => ({ top: insideLoading ? 20 : -50, bottom: insideLoading ? 60 : 7 }) };
+  const body = {
+    contains: node => node === loading,
+    set innerHTML(html) { height = html.includes('正在加载') ? 40 : html.includes('重新加载本章') ? 80 : 1840; },
+    querySelector: () => ({ addEventListener() {} })
+  };
+  const el = {
+    querySelector: () => body, isConnected: true, get offsetHeight() { return height + 200; },
+    getBoundingClientRect: () => ({ top: -100, bottom: 100 })
+  };
+  const context = load(['loadOnlineChapter', 'setOnlineContent'], {
+    CURRENT: meta, S: { mode: 'read', canned: false }, ONLINE_PENDING: new Map(),
+    sourceRequest: () => pending, cacheOnlineChapter: async () => true,
+    chatScroll: area, thread: { querySelectorAll: () => [loading, footer] },
+    indexOfBook: () => 0, dbPut() {}, ST_TEXT: 'texts',
+    esc: text => text, refreshOffsets() {}, updateProgress() {}
+  });
+  context.loadOnlineChapter(meta, ch, el);
+  return { context, ch, area, footer, resolve, reject };
+}
+
+function downloadContext(options = {}) {
+  const book = { id: 'online', name: '测试小说', online: true, idx: 1, scroll: 750 };
+  const chapters = Array.from({ length: 4 }, (_, i) => ({ title: '第' + (i + 1) + '章', url: '/chapter/' + i, paras: i ? null : ['已缓存正文'] }));
+  const files = [], alerts = [], statuses = [], cached = [], requests = [], selections = [], releases = [];
+  const context = load(['downloadOnlineBook', 'onlineDownloadId', 'renderDownloadState', 'sortOnlineChapters'], {
+    S: { books: [book] }, BOOK_DOWNLOAD: null, CURRENT: null, ST_TEXT: 'texts', AbortController,
+    dbGet: async () => { assert.equal(selections.length, 1); return { online: { source: { id: 'source' }, chapters } }; },
+    sourceRequest: async (action, body) => { requests.push(body.url); return { paras: ['正文' + body.url] }; },
+    cacheOnlineChapter: async (id, ch) => { cached.push(ch.url); return true; },
+    indexOfBook: id => context.S.books.findIndex(item => item.id === id),
+    renderShelf() {}, renderSourceResults() {}, toast: message => statuses.push(message), alert: message => alerts.push(message),
+    txtRequest: async (action, body) => {
+      if (action === 'select-save') {
+        selections.push(body.name);
+        return options.cancelled ? { cancelled: true } : { token: 'selected-file', path: 'C:\\小说\\自选文件名.txt' };
+      }
+      assert.equal(body.token, 'selected-file');
+      if (action === 'release') { releases.push(body.token); return { ok: true }; }
+      assert.equal(action, 'save');
+      if (options.saveError) throw new Error('无法写入所选位置');
+      files.push({ name: selections.at(-1), text: body.text });
+      return { ok: true };
+    }
+  });
+  return { context, book, chapters, files, alerts, statuses, cached, requests, selections, releases };
+}
+
+test('online TXT download fetches missing chapters and exports all chapters in directory order', async () => {
+  const ui = downloadContext();
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.files.length, 1);
+  assert.equal(ui.files[0].name, '测试小说.txt');
+  const text = ui.files[0].text;
+  assert.match(text, /测试小说\n\n第1章\n\n已缓存正文/);
+  assert.ok(text.indexOf('第2章') < text.indexOf('第3章'));
+  assert.ok(text.indexOf('第3章') < text.indexOf('第4章'));
+  assert.equal(ui.requests.length, 3);
+  assert.equal(ui.cached.length, 3);
+  assert.equal(ui.book.idx, 1);
+  assert.equal(ui.book.scroll, 750);
+  assert.equal(ui.context.BOOK_DOWNLOAD, null);
+  assert.equal(ui.alerts.length, 0);
+  assert.equal(ui.releases.length, 1);
+  assert.match(ui.statuses.at(-1), /已保存到：C:\\小说\\自选文件名.txt/);
+  ui.requests.length = 0;
+  ui.selections.length = 0;
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.files.length, 2);
+  assert.equal(ui.requests.length, 0, 'fully cached books can be exported offline');
+});
+
+test('TXT export follows source order until manual sorting is selected for the book', async () => {
+  const ui = downloadContext();
+  ui.chapters.splice(0, ui.chapters.length, ui.chapters[3], ui.chapters[1], ui.chapters[2], ui.chapters[0]);
+  ui.chapters.forEach(chapter => { chapter.paras = ['正文']; });
+  await ui.context.downloadOnlineBook('online');
+  assert.deepEqual(ui.files[0].text.match(/第\d+章/g), ['第4章', '第2章', '第3章', '第1章']);
+  ui.book.chapterOrder = 'number';
+  ui.selections.length = 0;
+  await ui.context.downloadOnlineBook('online');
+  assert.deepEqual(ui.files[1].text.match(/第\d+章/g), ['第1章', '第2章', '第3章', '第4章']);
+  assert.equal(ui.requests.length, 0);
+});
+
+test('search results download directly to the selected file without creating shelf entries', async () => {
+  const ui = downloadContext();
+  ui.context.S.books = [];
+  const candidate = { name: '搜索结果小说', bookUrl: '/search-book', source: { id: 'source' }, preview: { source: { id: 'source' }, chapters: ui.chapters } };
+  await ui.context.downloadOnlineBook(null, candidate);
+  assert.equal(ui.files.length, 1);
+  assert.equal(ui.files[0].name, '搜索结果小说.txt');
+  assert.match(ui.files[0].text, /搜索结果小说\n\n第1章/);
+  assert.equal(ui.requests.length, 3);
+  assert.equal(ui.cached.length, 0);
+  assert.equal(ui.context.S.books.length, 0);
+  assert.equal(ui.alerts.length, 0);
+});
+
+test('a direct search result download can be stopped from the same result', async () => {
+  const ui = downloadContext();
+  ui.context.S.books = [];
+  const candidate = { name: '搜索结果', bookUrl: '/book', source: { id: 'source' }, preview: { source: {}, chapters: ui.chapters } };
+  let aborted = 0;
+  ui.context.sourceRequest = (action, body, signal) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => { aborted++; reject(new Error('取消')); }, { once: true });
+  });
+  const download = ui.context.downloadOnlineBook(null, candidate);
+  await nextTurn();
+  await ui.context.downloadOnlineBook(null, candidate);
+  await download;
+  assert.equal(aborted, 3);
+  assert.equal(ui.files.length, 0);
+  assert.equal(ui.alerts.length, 0);
+});
+
+test('cancelling the save picker never starts chapter downloads or writes a file', async () => {
+  const ui = downloadContext({ cancelled: true });
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.files.length, 0);
+  assert.equal(ui.cached.length, 0);
+  assert.equal(ui.alerts.length, 0);
+  assert.equal(ui.context.BOOK_DOWNLOAD, null);
+});
+
+test('a failed write reports the selected destination error and releases the file token', async () => {
+  const ui = downloadContext({ saveError: true });
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.files.length, 0);
+  assert.match(ui.alerts[0], /无法写入所选位置/);
+  assert.equal(ui.releases.length, 1);
+  assert.equal(ui.context.BOOK_DOWNLOAD, null);
+});
+
+test('failed downloads never export an incomplete TXT and retry reuses saved chapters', async () => {
+  const ui = downloadContext();
+  const request = ui.context.sourceRequest;
+  ui.context.sourceRequest = async (action, body) => {
+    if (body.url === '/chapter/3') throw new Error('连接失败');
+    return request(action, body);
+  };
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.files.length, 0);
+  assert.match(ui.alerts[0], /第4章.*连接失败/);
+  ui.context.sourceRequest = request;
+  ui.selections.length = 0;
+  await ui.context.downloadOnlineBook('online');
+  assert.equal(ui.files.length, 1);
+  assert.ok(ui.chapters.every(ch => ch.paras && ch.paras.length));
+});
+
+test('stopping a download aborts all active requests and does not produce a partial file', async () => {
+  const ui = downloadContext();
+  let aborted = 0;
+  ui.context.sourceRequest = (action, body, signal) => new Promise((resolve, reject) => {
+    signal.addEventListener('abort', () => { aborted++; reject(new Error('已取消')); }, { once: true });
+  });
+  const download = ui.context.downloadOnlineBook('online');
+  await nextTurn();
+  await ui.context.downloadOnlineBook('online');
+  await download;
+  assert.equal(aborted, 3);
+  assert.equal(ui.files.length, 0);
+  assert.equal(ui.alerts.length, 0);
+  assert.match(ui.statuses.at(-1), /已停止下载/);
+  assert.equal(ui.context.BOOK_DOWNLOAD, null);
+});
+
+test('deleting a book during download cannot recreate its cache or export it', async () => {
+  const ui = downloadContext();
+  const pending = [];
+  ui.context.sourceRequest = () => new Promise(resolve => pending.push(resolve));
+  const download = ui.context.downloadOnlineBook('online');
+  await nextTurn();
+  ui.context.S.books = [];
+  pending.forEach(resolve => resolve({ paras: ['正文'] }));
+  await download;
+  assert.equal(ui.files.length, 0);
+  assert.equal(ui.cached.length, 0);
+});
+
+test('chapter caching merges into the latest saved book and never recreates a deleted record', async () => {
+  let saved = { id: 'book', online: { chapters: [{ url: '/1', paras: ['已保存'] }, { url: '/2', paras: null }] } };
+  const context = load(['cacheOnlineChapter'], {
+    CURRENT: null, ST_TEXT: 'texts',
+    dbTx: async (store, mode, fn) => {
+      assert.equal(store, 'texts');
+      assert.equal(mode, 'readwrite');
+      const request = { result: saved && structuredClone(saved) };
+      fn({ get: () => request, put: value => { saved = structuredClone(value); } });
+      request.onsuccess();
+      return request.result;
+    }
+  });
+  await context.cacheOnlineChapter('book', { url: '/2', paras: ['新正文'] });
+  assert.deepEqual(saved.online.chapters.map(ch => ch.paras), [['已保存'], ['新正文']]);
+  saved = null;
+  await context.cacheOnlineChapter('book', { url: '/1', paras: ['迟到的正文'] });
+  assert.equal(saved, null);
+});
+
+test('late online content preserves visible text even when the loading chapter footer overlaps the viewport', async () => {
+  const ui = pendingChapterContext();
+  const before = ui.footer.getBoundingClientRect().top;
+  ui.resolve({ paras: ['很长的章节正文'] });
+  await nextTurn();
+  assert.equal(ui.footer.getBoundingClientRect().top, before);
+  assert.equal(ui.ch.paras[0], '很长的章节正文');
+});
+
+test('an online chapter error also preserves the currently visible text', async () => {
+  const ui = pendingChapterContext();
+  const before = ui.footer.getBoundingClientRect().top;
+  ui.reject(new Error('书源请求超时'));
+  await nextTurn();
+  assert.equal(ui.footer.getBoundingClientRect().top, before);
+});
+
+test('content arriving in the visible loading paragraph does not jump to the end of the new chapter', async () => {
+  const ui = pendingChapterContext(true);
+  ui.resolve({ paras: ['很长的章节正文'] });
+  await nextTurn();
+  assert.equal(ui.area.scrollTop, 2000);
+});
+
 test('late chapter responses cannot resurrect a deleted book or replace another book', async () => {
   let resolve;
   const pending = new Promise(done => { resolve = done; });
@@ -342,6 +741,7 @@ test('late chapter responses cannot resurrect a deleted book or replace another 
   const body = { innerHTML: '' }, element = { querySelector: () => body, isConnected: false };
   const context = load(['loadOnlineChapter'], {
     CURRENT: null, ONLINE_PENDING: new Map(), sourceRequest: () => pending,
+    setOnlineContent: (body, html) => { body.innerHTML = html; },
     indexOfBook: () => -1, dbPut: () => writes++, ST_TEXT: 'texts'
   });
   context.loadOnlineChapter(meta, chapter, element);

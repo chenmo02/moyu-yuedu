@@ -29,6 +29,9 @@ import threading
 import time
 import uuid
 import webbrowser
+from pathlib import Path
+from urllib.parse import urlsplit
+import updater
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
 from txt_tools import handle_txt_request
@@ -314,6 +317,12 @@ class Handler(BaseHTTPRequestHandler):
         self._send(data, ctype)
 
     def do_GET(self):
+        if self.path == '/__update/state':
+            return self.update_request('state')
+        if self.path == '/update.html':
+            return self._file(res('update.html'), 'text/html; charset=utf-8')
+        if self.path == '/moyu-256.png':
+            return self._file(res('moyu-256.png'), 'image/png')
         if self.path.startswith('/__dump'):
             try:
                 with open(DUMP, 'rb') as f:
@@ -334,7 +343,22 @@ class Handler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self._file(PAGE, 'text/html; charset=utf-8')
 
+    def update_request(self, action):
+        updates = getattr(self.server, 'updates', None)
+        if not updates:
+            return self.send_error(404)
+        url = urlsplit(self.next_url)
+        if (self.client_address[0] != '127.0.0.1' or self.headers.get('Host') != url.netloc or
+                self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin' or
+                (self.command == 'POST' and (
+                    self.headers.get('Origin') != url.scheme + '://' + url.netloc or
+                    self.headers.get('X-Moyu-Update') != updates.status['token']))):
+            return self.send_error(403)
+        self._send(json.dumps(updates.command(action)).encode(), 'application/json')
+
     def do_POST(self):
+        if self.path.startswith('/__update/'):
+            return self.update_request(self.path[len('/__update/'):])
         if handle_source_request(self, self._send):
             return
         if handle_txt_request(self, self._send):
@@ -392,6 +416,14 @@ def is_running(port=HTTPS_PORT):
 
 
 def main():
+    frozen = getattr(sys, 'frozen', False)
+    if frozen and sys.argv[1:2] == ['--apply-update']:
+        try:
+            updater.apply_update(*sys.argv[2:])
+        except Exception as exc:
+            info('更新未完成，请关闭阅读器后重试。\n' + str(exc))
+            return 1
+        return 0
     if '--setup' in sys.argv:
         return run_setup()
 
@@ -415,13 +447,31 @@ def main():
              '  certmgr.msc → 受信任的根证书颁发机构 → 删除 DeepSeek Local CA）' % DOMAIN)
         return 0
 
-    if not force_local and is_running(port):
+    restarting = '--updated' in sys.argv or '--rolled-back' in sys.argv
+    if frozen:
+        exe = Path(sys.executable)
+        folder = updater.workdir(exe)
+        if restarting and not (folder / 'waiting').is_file():
+            return 1
+        if not updater.acquire_lock(exe, 'reader'):
+            if not no_open:
+                webbrowser.open(site_url(port) if not force_local and is_running(port) else local_url())
+            return 0
+        if not restarting and (folder / 'moyu-stage').is_file():
+            if (folder / 'waiting').exists() and not updater.acquire_lock(exe, 'apply', probe=True):
+                return 0
+            if not (folder / 'previous.exe').exists():
+                try:
+                    updater.clean(folder)
+                except OSError:
+                    pass
+    if not force_local and not restarting and is_running(port):
         if not no_open:
             webbrowser.open(site_url())
         return 0
 
     configured = (not force_local) and hosts_ok() and cert_trusted()
-    if not force_local and not configured:
+    if not force_local and not configured and not restarting:
         if ask('要把地址伪装成\n\n    https://%s/a/chat/s/…\n\n'
                '需要管理员权限做一次性配置（hosts + 本地证书）。\n'
                '选「否」就用 http://127.0.0.1:%d 打开，功能一样。'
@@ -447,19 +497,39 @@ def main():
         except (OSError, ssl.SSLError):
             httpd = None
     if httpd is None:
+        if restarting and not force_local:
+            return 1
         try:
             httpd = Server(('127.0.0.1', FALLBACK_PORT), Handler)
         except OSError:
-            info('端口被占用，启动失败。')
+            if not restarting:
+                info('端口被占用，启动失败。')
             return 1
         Handler.next_url = local_url()
         url = local_url()
 
+    if frozen:
+        args = ['--local'] if url == local_url() else ['--port', str(port)]
+        updates = updater.Updates(data('updates.off'), args, httpd)
+        httpd.updates = updates
+        if restarting:
+            rollback = '--rolled-back' in sys.argv
+            if not rollback and sys.argv[sys.argv.index('--updated') + 1] != updater.VERSION:
+                return 1
+            if rollback:
+                updates.status.update(state='error', message='新版未能启动，已恢复到原版本。')
+            threading.Thread(target=updater.finish_startup, args=(rollback,), daemon=True).start()
+        elif (folder / 'moyu-stage').exists() and (folder / 'previous.exe').exists():
+            threading.Thread(target=updater.finish_startup, args=(True,), daemon=True).start()
+        elif updates.status['auto']:
+            updates.command('check')
     threading.Timer(0.9, lambda: None if no_open else webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        httpd.server_close()
     return 0
 
 
