@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 479 231" fill="none" stroke="#302522" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M5 211Q175 191 379 203L365 209L413 212Q224 207 17 226L30 216Z" stroke="#ffda55" stroke-width="3" fill="#ffda55"/>
+  <g transform="rotate(-2 225 116)">
+    <!-- 认真工作 -->
+    <path d="M19 14l12 10M9 43l19 -2 -3 43 18 -13M67 14Q67 70 45 91M65 46Q77 72 96 86"/>
+    <g transform="translate(117 1) rotate(3 44 51)" stroke-width="10">
+      <path d="M9 19Q49 16 83 17M47 7l-5 23M17 72l1 -40 55 -2 -1 41M3 74Q43 71 88 72M28 78l-20 13M61 79l21 10" stroke-width="11"/>
+      <path d="M21 46l50 -2m-50 15 48 -2" stroke-width="8"/>
+    </g>
+    <path d="M238 24Q269 21 306 23M274 24L271 80M229 83Q267 78 315 80" stroke-width="15"/>
+    <path d="M358 14Q350 33 331 46M348 34l-2 58M390 13q-5 17 -21 32M386 30l35 -2M388 35l1 57M390 51l26 -1M392 72l27 -2"/>
+    <path d="M441 72Q451 78 435 93" stroke-width="14"/>
+    <!-- 偷偷看书 -->
+    <g stroke="#f25539">
+      <g id="steal" stroke-width="10.5">
+        <path d="M24 117Q18 134 4 149M17 138l-1 58M31 137Q53 126 62 112Q75 126 96 131M45 139l34 -2"/>
+        <path d="M34 198l1 -46 25 -2 -1 47 -7 -1M36 166l22 -2M35 181l22 -2M74 155l-1 23M90 148l-1 48 -10 -1" stroke-width="9.2"/>
+      </g>
+      <use href="#steal" transform="translate(112 1) rotate(4 50 150)"/>
+      <g transform="translate(225 -1)" stroke-width="10">
+        <path d="M16 120Q51 118 77 113M11 134l70 -4M2 149Q34 145 90 144M47 121Q39 160 2 179" stroke-width="10.5"/>
+        <path d="M29 161l1 38M30 160l48 -3 -1 39 -46 1M32 178l43 -2" stroke-width="9.3"/>
+      </g>
+      <path d="M340 133l55 -2 -4 27M330 161Q372 157 409 157Q409 185 403 195L387 190M365 116l-2 85M412 119l7 7"/>
+      <path d="M451 116Q443 108 440 126L439 167Q441 175 449 171L464 125Q466 116 451 116M443 185C430 181 425 200 437 202C449 205 454 189 443 185" fill="#f25539" stroke-width="3"/>
+    </g>
+  </g>
+</svg>

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
-from cryptography.exceptions import InvalidSignature
+from nacl.exceptions import BadSignatureError
 
 import release
 import updater
@@ -39,15 +39,15 @@ class UpdateTests(unittest.TestCase):
             with patch.object(release, 'VERSION', 'V2.0.0'):
                 release.sign(new)
             updater.verify(new, 'V2.0.0', old)
-            with self.assertRaises(InvalidSignature):
+            with self.assertRaises(BadSignatureError):
                 updater.verify(new, 'V2.0.1', old)
             new.write_bytes(b'X' + new.read_bytes()[1:])
-            with self.assertRaises(InvalidSignature):
+            with self.assertRaises(BadSignatureError):
                 updater.verify(new, 'V2.0.0', old)
             Path(folder, 'other').mkdir()
             with patch.object(Path, 'home', return_value=Path(folder, 'other')), patch.object(release, 'VERSION', 'V2.0.0'):
                 release.sign(new)
-            with self.assertRaises(InvalidSignature):
+            with self.assertRaises(BadSignatureError):
                 updater.verify(new, 'V2.0.0', old)
 
     def test_download_rejects_changed_content_and_cleans_up(self):

@@ -94,7 +94,7 @@ python server.py --no-open
 
 ```bash
 python -m pip install pyinstaller
-python -m PyInstaller --noconfirm MoyuReader.spec
+python -X no_debug_ranges -m PyInstaller --noconfirm MoyuReader.spec
 ```
 
 产物为 `dist/MoyuReader.exe`：单文件、无需 Python、无需携带其他资源，可拷贝到其他 Windows 电脑，首次运行时重复一次性配置。`dist/使用说明.txt` 是面向最终用户的简明说明；仓库中的 `打包命令.txt` 记录了同一条打包命令。

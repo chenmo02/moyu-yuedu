@@ -1,0 +1,83 @@
+
+This file lists modules PyInstaller was not able to find. This does not
+necessarily mean these modules are required for running your program. Both
+Python's standard library and 3rd-party Python packages often conditionally
+import optional modules, some of which may be available only on certain
+platforms.
+
+Types of import:
+* top-level: imported at the top-level - look at these first
+* conditional: imported within an if-statement
+* delayed: imported within a function
+* optional: imported within a try-except-statement
+
+IMPORTANT: Do NOT post this list to the issue-tracker. Use it as a basis for
+            tracking down the missing module yourself. Thanks!
+
+missing module named 'collections.abc' - imported by _colorize (top-level), typing (top-level), traceback (top-level), logging (top-level), selectors (top-level), http.client (top-level), importlib.resources.readers (top-level), tracemalloc (top-level), inspect (top-level), urllib3.util.retry (top-level), typing_extensions (top-level), requests.compat (top-level), requests.models (top-level), requests._types (top-level), requests.cookies (top-level), requests.utils (top-level), requests.structures (top-level), requests.hooks (top-level), requests.sessions (top-level), lxml.html (top-level), lxml.html._setmixin (optional)
+missing module named _frozen_importlib_external - imported by importlib._bootstrap (delayed), importlib (optional), importlib.abc (optional)
+excluded module named _frozen_importlib - imported by importlib (optional), importlib.abc (optional)
+missing module named urllib.urlopen - imported by urllib (delayed, optional), lxml.html (delayed, optional)
+missing module named urllib.urlencode - imported by urllib (delayed, optional), lxml.html (delayed, optional)
+excluded module named _pydecimal - imported by decimal (optional)
+excluded module named _pydatetime - imported by datetime (optional)
+missing module named posix - imported by os (conditional, optional), posixpath (optional), shutil (conditional), importlib._bootstrap_external (conditional), pathlib._os (optional)
+missing module named resource - imported by posix (top-level)
+excluded module named compression.zstd - imported by compression (optional), shutil (optional), zipfile (optional), urllib3.util.request (conditional, optional), urllib3.response (conditional, optional)
+excluded module named lzma - imported by shutil (optional), zipfile (optional)
+excluded module named bz2 - imported by shutil (optional), zipfile (optional), encodings.bz2_codec (top-level)
+excluded module named tarfile - imported by shutil (delayed)
+missing module named pwd - imported by posixpath (delayed, conditional, optional), shutil (delayed, optional), pathlib (optional), netrc (delayed, optional), subprocess (delayed, conditional, optional), http.server (delayed, optional)
+missing module named grp - imported by shutil (delayed, optional), pathlib (optional), subprocess (delayed, conditional, optional)
+missing module named _scproxy - imported by urllib.request (conditional)
+missing module named cssselect - imported by lxml.cssselect (optional)
+excluded module named lxml.sax - imported by lxml (top-level)
+excluded module named lxml.objectify - imported by lxml (top-level)
+excluded module named lxml.isoschematron - imported by lxml (top-level)
+missing module named htmlentitydefs - imported by lxml.html.soupparser (optional)
+missing module named BeautifulSoup - imported by lxml.html.soupparser (optional)
+missing module named urlparse - imported by lxml.ElementInclude (optional), lxml.html.html5parser (optional)
+missing module named urllib2 - imported by lxml.ElementInclude (optional), lxml.html.html5parser (optional)
+missing module named 'html5lib.treebuilders' - imported by bs4.builder._html5lib (top-level), lxml.html._html5builder (top-level), lxml.html.html5parser (top-level)
+missing module named html5lib - imported by bs4.builder._html5lib (top-level), lxml.html.html5parser (top-level)
+excluded module named lxml.html.diff - imported by lxml.html._diffcommand (top-level), lxml (top-level)
+missing module named lxml_html_clean - imported by lxml.html.clean (optional)
+excluded module named lxml.html.builder - imported by lxml (top-level)
+excluded module named lxml.html._difflib - imported by lxml (top-level)
+excluded module named lxml.doctestcompare - imported by lxml (top-level), lxml.html.usedoctest (top-level), lxml.usedoctest (top-level)
+excluded module named lxml.builder - imported by lxml (top-level)
+missing module named jsonpath_ng.DatumInContext - imported by jsonpath_ng (top-level), jsonpath_ng.ext.arithmetic (top-level), jsonpath_ng.ext.filter (top-level), jsonpath_ng.ext.iterable (top-level), jsonpath_ng.ext.string (top-level)
+missing module named jsonpath_ng.This - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level), jsonpath_ng.ext.iterable (top-level), jsonpath_ng.ext.string (top-level)
+missing module named jsonpath_ng.Root - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level)
+missing module named jsonpath_ng.JSONPath - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.arithmetic (top-level), jsonpath_ng.ext.filter (top-level), jsonpath_ng.ext.iterable (top-level)
+missing module named jsonpath_ng.Index - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level)
+missing module named jsonpath_ng.Fields - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level)
+missing module named jsonpath_ng.Descendants - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level)
+missing module named jsonpath_ng.Child - imported by jsonpath_ng (top-level), jsonpath_ng.ext.parser (top-level), jsonpath_ng.ext.filter (top-level)
+missing module named 'asyncio.coroutines' - imported by typing_extensions (delayed, conditional)
+missing module named chardet - imported by requests (optional), bs4.dammit (optional)
+missing module named cchardet - imported by bs4.dammit (optional)
+missing module named 'html5lib.constants' - imported by bs4.builder._html5lib (top-level)
+missing module named simplejson - imported by requests.compat (conditional, optional)
+missing module named 'setuptools._vendor'.zstd - imported by 'setuptools._vendor' (top-level), urllib3.util.request (conditional, optional), urllib3.response (conditional, optional)
+missing module named 'setuptools._vendor' - imported by 'setuptools._vendor' (top-level)
+missing module named brotli - imported by urllib3.util.request (optional), urllib3.response (optional)
+missing module named brotlicffi - imported by urllib3.util.request (optional), urllib3.response (optional)
+missing module named 'h2.events' - imported by urllib3.http2.connection (top-level)
+missing module named 'h2.connection' - imported by urllib3.http2.connection (top-level)
+missing module named h2 - imported by urllib3.http2.connection (top-level)
+missing module named socks - imported by urllib3.contrib.socks (optional)
+missing module named _typeshed - imported by requests.cookies (conditional)
+excluded module named cryptography - imported by urllib3.contrib.pyopenssl (top-level), requests (conditional, optional)
+missing module named 'OpenSSL.crypto' - imported by urllib3.contrib.pyopenssl (delayed, conditional)
+missing module named 'cryptography.x509' - imported by urllib3.contrib.pyopenssl (top-level)
+missing module named 'cryptography.hazmat' - imported by urllib3.contrib.pyopenssl (top-level)
+missing module named OpenSSL - imported by urllib3.contrib.pyopenssl (top-level)
+missing module named 'pyodide.ffi' - imported by urllib3.contrib.emscripten.fetch (delayed, optional)
+missing module named pyodide - imported by urllib3.contrib.emscripten.fetch (top-level)
+missing module named js - imported by urllib3.contrib.emscripten.fetch (top-level)
+missing module named fcntl - imported by pathlib._os (optional), subprocess (optional)
+missing module named vms_lib - imported by platform (delayed, optional)
+missing module named 'java.lang' - imported by platform (delayed, optional)
+missing module named java - imported by platform (delayed)
+missing module named _posixsubprocess - imported by subprocess (conditional)

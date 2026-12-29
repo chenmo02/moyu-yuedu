@@ -13,10 +13,10 @@ import threading
 import time
 
 import requests
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from nacl.exceptions import BadSignatureError
+from nacl.signing import VerifyKey
 
-VERSION = 'V1.0.3'
+VERSION = 'V1.0.4'
 REPO = 'chenmo02/moyu-yuedu'
 ASSET = 'MoyuReader.exe'
 TRAILER = struct.Struct('<8s32s64s')
@@ -62,9 +62,8 @@ def verify(candidate, tag, installed):
     data = candidate.read_bytes()
     marker, key, signature = TRAILER.unpack(data[-TRAILER.size:])
     if magic != MAGIC or marker != MAGIC or key != trusted or version(tag) <= version(VERSION):
-        raise InvalidSignature
-    Ed25519PublicKey.from_public_bytes(trusted).verify(
-        signature, signed_message(tag, memoryview(data)[:-TRAILER.size]))
+        raise BadSignatureError
+    VerifyKey(trusted).verify(signed_message(tag, memoryview(data)[:-TRAILER.size]), signature)
 
 
 def download(release, dest, cancelled, progress):
@@ -189,7 +188,7 @@ def apply_update(pid, parent, filename, tag, *args):
             time.sleep(.1)
         # Do not kill unrelated processes or replace a still-running image.
         raise OSError('新版启动超时，请关闭阅读器后重试')
-    except (OSError, InvalidSignature, ValueError, struct.error):
+    except (OSError, BadSignatureError, ValueError, struct.error):
         if backup.exists() and backup.read_bytes() == helper.read_bytes():
             os.replace(backup, target)
         if target.exists() and target.read_bytes() == helper.read_bytes():
@@ -263,7 +262,7 @@ class Updates:
     def run(self, task):
         try:
             task()
-        except (InvalidSignature, struct.error):
+        except (BadSignatureError, struct.error):
             self.status.update(state='error', message='更新包签名不匹配，已停止安装。')
         except requests.RequestException:
             self.status.update(state='error', message='连接 GitHub 失败，请稍后重试。')

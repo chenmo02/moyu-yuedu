@@ -21,14 +21,24 @@ a = Analysis(
     pathex=[],
     binaries=[],
     datas=[('index.html', '.'), ('update.html', '.'), ('moyu-256.png', '.'), ('chatid.txt', '.'), ('cert/site.pem', 'cert'), ('cert/site.key', 'cert'), ('cert/ca.crt', 'cert')],
-    hiddenimports=[],
+    hiddenimports=['_cffi_backend'],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=[],
+    excludes=[
+        # Signing uses cryptography only at build time. The reader verifies with PyNaCl.
+        'cryptography', 'setuptools', 'pkg_resources',
+        'unittest', 'doctest', 'pdb', 'pydoc', '_pyrepl', 'multiprocessing', 'asyncio',
+        '_pydecimal', '_pydatetime', 'bz2', 'lzma', 'compression.zstd', 'tarfile',
+        # The default lxml hook collects all extensions, including unused XML tools.
+        'lxml.objectify', 'lxml.builder', 'lxml.isoschematron', 'lxml.sax',
+        'lxml.html.diff', 'lxml.html._difflib', 'lxml.html.builder', 'lxml.doctestcompare',
+    ],
     noarchive=False,
-    optimize=0,
+    optimize=2,
 )
+# Windows 10 and 11 provide the Universal CRT. Keep the VC runtime DLLs.
+a.binaries = [item for item in a.binaries if not item[0].lower().startswith(('api-ms-win-crt-', 'ucrtbase.dll'))]
 pyz = PYZ(a.pure)
 
 exe = EXE(
